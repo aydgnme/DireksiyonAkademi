@@ -1,0 +1,34 @@
+CREATE TABLE Question (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    categoryId TEXT NOT NULL,
+    questionText TEXT NOT NULL,
+    optionA TEXT NOT NULL,
+    optionB TEXT NOT NULL,
+    optionC TEXT NOT NULL,
+    optionD TEXT NOT NULL,
+    correctOption INTEGER NOT NULL,
+    explanation TEXT NOT NULL DEFAULT "",
+    FOREIGN KEY (categoryId) REFERENCES Category(id)
+);
+
+selectByCategory:
+SELECT * FROM Question WHERE categoryId = ?;
+
+selectById:
+SELECT * FROM Question WHERE id = ?;
+
+selectRandom:
+SELECT * FROM Question ORDER BY RANDOM() LIMIT ?;
+
+selectRandomByCategory:
+SELECT * FROM Question WHERE categoryId = ? ORDER BY RANDOM() LIMIT ?;
+
+countByCategory:
+SELECT COUNT(*) FROM Question WHERE categoryId = ?;
+
+count:
+SELECT COUNT(*) FROM Question;
+
+insert:
+INSERT INTO Question(categoryId, questionText, optionA, optionB, optionC, optionD, correctOption, explanation)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);

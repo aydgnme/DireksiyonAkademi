@@ -1,0 +1,22 @@
+CREATE TABLE ExamHistory (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    score INTEGER NOT NULL,
+    correctCount INTEGER NOT NULL,
+    wrongCount INTEGER NOT NULL,
+    totalQuestions INTEGER NOT NULL,
+    passed INTEGER NOT NULL,
+    takenAt INTEGER NOT NULL
+);
+
+insert:
+INSERT INTO ExamHistory(score, correctCount, wrongCount, totalQuestions, passed, takenAt)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectAll:
+SELECT * FROM ExamHistory ORDER BY takenAt DESC;
+
+selectRecent:
+SELECT * FROM ExamHistory ORDER BY takenAt DESC LIMIT ?;
+
+count:
+SELECT COUNT(*) FROM ExamHistory;

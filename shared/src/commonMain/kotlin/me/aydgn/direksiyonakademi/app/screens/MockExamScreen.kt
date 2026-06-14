@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,16 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import me.aydgn.direksiyonakademi.app.data.SampleData
 import me.aydgn.direksiyonakademi.app.theme.LocalExtendedColors
 import me.aydgn.direksiyonakademi.app.ui.AppButton
 import me.aydgn.direksiyonakademi.app.ui.AppCard
@@ -43,84 +38,54 @@ import me.aydgn.direksiyonakademi.app.ui.AppChip
 import me.aydgn.direksiyonakademi.app.ui.AppOptionCard
 import me.aydgn.direksiyonakademi.app.ui.AppProgressBar
 import me.aydgn.direksiyonakademi.app.ui.AppTopBar
+import me.aydgn.direksiyonakademi.app.viewmodel.ExamUiState
 
-private const val EXAM_DURATION_SECONDS = 45 * 60
-private const val TOTAL_QUESTIONS = 50
+private val optionLabels = listOf("A", "B", "C", "D")
 
 @Composable
 fun MockExamScreen(
-    onFinish: (score: Int, correct: Int, wrong: Int) -> Unit,
+    state: ExamUiState,
+    onStart: () -> Unit,
+    onSelectOption: (Int) -> Unit,
+    onNextQuestion: () -> Unit,
+    onFinishEarly: () -> Unit,
+    onFinish: () -> Unit,
+    onTick: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val ext = LocalExtendedColors.current
-    var started by remember { mutableStateOf(false) }
-    var remainingSeconds by remember { mutableStateOf(EXAM_DURATION_SECONDS) }
-    var currentQuestion by remember { mutableStateOf(0) }
-    var selectedOption by remember { mutableStateOf(-1) }
-    var correctCount by remember { mutableStateOf(0) }
-    var wrongCount by remember { mutableStateOf(0) }
+    if (state.finished) {
+        onFinish()
+        return
+    }
 
-    LaunchedEffect(started) {
-        if (started) {
-            while (remainingSeconds > 0) {
+    LaunchedEffect(state.started, state.finished) {
+        if (state.started && !state.finished) {
+            while (true) {
                 delay(1000L)
-                remainingSeconds--
+                onTick()
             }
-            val score = if (TOTAL_QUESTIONS > 0) (correctCount * 100) / TOTAL_QUESTIONS else 0
-            onFinish(score, correctCount, wrongCount)
         }
     }
 
-    if (!started) {
-        ExamInfoScreen(
-            onStart = { started = true },
-            onBack = onBack,
-        )
+    if (!state.started) {
+        ExamInfoScreen(onStart = onStart, onBack = onBack)
     } else {
         ExamQuestionScreen(
-            questionIndex = currentQuestion,
-            totalQuestions = TOTAL_QUESTIONS,
-            remainingSeconds = remainingSeconds,
-            selectedOption = selectedOption,
-            onSelectOption = { selectedOption = it },
-            onNext = {
-                if (selectedOption == SampleData.practiceCorrectIndex) correctCount++ else wrongCount++
-                if (currentQuestion + 1 >= TOTAL_QUESTIONS) {
-                    val score = if (TOTAL_QUESTIONS > 0) ((correctCount + if (selectedOption == SampleData.practiceCorrectIndex) 0 else 0) * 100) / TOTAL_QUESTIONS else 0
-                    onFinish(
-                        ((correctCount) * 100) / TOTAL_QUESTIONS,
-                        correctCount,
-                        wrongCount,
-                    )
-                } else {
-                    currentQuestion++
-                    selectedOption = -1
-                }
-            },
-            onFinishEarly = {
-                val unanswered = TOTAL_QUESTIONS - currentQuestion
-                onFinish(
-                    (correctCount * 100) / TOTAL_QUESTIONS,
-                    correctCount,
-                    wrongCount + unanswered,
-                )
-            },
+            state = state,
+            onSelectOption = onSelectOption,
+            onNextQuestion = onNextQuestion,
+            onFinishEarly = onFinishEarly,
             onBack = onBack,
         )
     }
 }
 
 @Composable
-private fun ExamInfoScreen(
-    onStart: () -> Unit,
-    onBack: () -> Unit,
-) {
+private fun ExamInfoScreen(onStart: () -> Unit, onBack: () -> Unit) {
     val ext = LocalExtendedColors.current
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -129,14 +94,9 @@ private fun ExamInfoScreen(
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Sinav Bilgisi",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Text("Sinav Bilgisi", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
-                    InfoRow("Soru Sayisi", "$TOTAL_QUESTIONS")
+                    InfoRow("Soru Sayisi", "50")
                     InfoRow("Sure", "45 dakika")
                     InfoRow("Gecme Puani", "70")
                     InfoRow("Kategoriler", "Tum kategoriler")
@@ -146,59 +106,35 @@ private fun ExamInfoScreen(
 
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AppChip(
-                        text = "Premium",
-                        containerColor = ext.premiumContainer,
-                        contentColor = ext.premium,
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppChip(text = "Premium", containerColor = ext.premiumContainer, contentColor = ext.premium)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Sinirsiz Deneme",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Premium ile sinirsiz deneme sinavi coz",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Text("Sinirsiz Deneme", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Premium ile sinirsiz deneme sinavi coz", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
-        item {
-            AppButton(
-                text = "Sinavi Baslat",
-                onClick = onStart,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
+        item { AppButton(text = "Sinavi Baslat", onClick = onStart, modifier = Modifier.fillMaxWidth()) }
         item { Spacer(modifier = Modifier.height(16.dp)) }
     }
 }
 
 @Composable
 private fun ExamQuestionScreen(
-    questionIndex: Int,
-    totalQuestions: Int,
-    remainingSeconds: Int,
-    selectedOption: Int,
+    state: ExamUiState,
     onSelectOption: (Int) -> Unit,
-    onNext: () -> Unit,
+    onNextQuestion: () -> Unit,
     onFinishEarly: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val minutes = remainingSeconds / 60
-    val seconds = remainingSeconds % 60
+    val question = state.currentQuestion ?: return
+    val minutes = state.remainingSeconds / 60
+    val seconds = state.remainingSeconds % 60
     val timeText = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
-    val isTimeWarning = remainingSeconds < 300
+    val isTimeWarning = state.remainingSeconds < 300
+    val options = listOf(question.optionA, question.optionB, question.optionC, question.optionD)
 
     val timerColor by animateColorAsState(
         targetValue = if (isTimeWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
@@ -206,63 +142,37 @@ private fun ExamQuestionScreen(
     )
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            AppTopBar(
-                title = "Soru ${questionIndex + 1} / $totalQuestions",
-                onBack = onBack,
-            ) {
+            AppTopBar(title = "Soru ${state.currentIndex + 1} / ${state.totalQuestions}", onBack = onBack) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isTimeWarning) MaterialTheme.colorScheme.errorContainer
-                            else MaterialTheme.colorScheme.primaryContainer
-                        )
+                        .background(if (isTimeWarning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Timer,
-                        contentDescription = null,
-                        tint = timerColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = timeText,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = timerColor,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Icon(Icons.Filled.Timer, null, tint = timerColor, modifier = Modifier.size(16.dp))
+                    Text(timeText, style = MaterialTheme.typography.labelLarge, color = timerColor, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        item {
-            AppProgressBar(
-                progress = (questionIndex + 1).toFloat() / totalQuestions,
-            )
-        }
+        item { AppProgressBar(progress = state.progress) }
 
         item {
-            Text(
-                text = "Asagidaki trafik isareti ne anlama gelir?",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            Text(question.questionText, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
         }
 
-        itemsIndexed(SampleData.practiceOptions) { index, option ->
+        itemsIndexed(options) { index, option ->
             AppOptionCard(
-                label = SampleData.optionLabels[index],
+                label = optionLabels[index],
                 text = option,
-                isSelected = selectedOption == index,
+                isSelected = state.selectedOption == index,
                 isCorrect = null,
                 onClick = { onSelectOption(index) },
             )
@@ -270,10 +180,10 @@ private fun ExamQuestionScreen(
 
         item {
             Spacer(modifier = Modifier.height(8.dp))
-            if (selectedOption >= 0) {
+            if (state.selectedOption >= 0) {
                 AppButton(
-                    text = if (questionIndex + 1 >= totalQuestions) "Sinavi Bitir" else "Sonraki Soru",
-                    onClick = onNext,
+                    text = if (state.currentIndex + 1 >= state.totalQuestions) "Sinavi Bitir" else "Sonraki Soru",
+                    onClick = onNextQuestion,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -285,11 +195,8 @@ private fun ExamQuestionScreen(
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     }
 }

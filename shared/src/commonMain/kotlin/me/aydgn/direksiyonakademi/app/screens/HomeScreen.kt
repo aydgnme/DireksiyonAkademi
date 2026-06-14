@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
@@ -25,33 +24,55 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.aydgn.direksiyonakademi.app.data.SampleData
 import me.aydgn.direksiyonakademi.app.theme.AppColors
 import me.aydgn.direksiyonakademi.app.theme.LocalExtendedColors
 import me.aydgn.direksiyonakademi.app.ui.AppCard
 import me.aydgn.direksiyonakademi.app.ui.AppCategoryCard
 import me.aydgn.direksiyonakademi.app.ui.AppChip
 import me.aydgn.direksiyonakademi.app.ui.AppOutlinedButton
+import me.aydgn.direksiyonakademi.app.viewmodel.HomeUiState
+
+private fun iconForCategory(iconName: String): ImageVector = when (iconName) {
+    "DirectionsCar" -> Icons.Filled.DirectionsCar
+    "LocalHospital" -> Icons.Filled.LocalHospital
+    "Settings" -> Icons.Filled.Settings
+    "Handshake" -> Icons.Filled.Handshake
+    else -> Icons.Filled.DirectionsCar
+}
+
+private fun colorFromHex(hex: String): Color {
+    val cleaned = hex.removePrefix("0x").removePrefix("0X").removePrefix("#")
+    return Color(cleaned.toLong(16))
+}
 
 @Composable
 fun HomeScreen(
+    state: HomeUiState,
     onCategory: (String) -> Unit,
     onMockExam: () -> Unit,
     onMistakes: () -> Unit,
     onProgress: () -> Unit,
 ) {
     val ext = LocalExtendedColors.current
+    val dailyProgress = if (state.dailyGoal > 0) state.todayAnswered.toFloat() / state.dailyGoal else 0f
+    val accuracyPercent = (state.overallAccuracy * 100).toInt()
 
     LazyColumn(
         modifier = Modifier
@@ -60,7 +81,6 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header
         item {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -76,7 +96,7 @@ fun HomeScreen(
             )
         }
 
-        // Hero: Daily progress + exam countdown
+        // Daily progress hero
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -84,7 +104,11 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    DailyProgressRing(progress = 0.6f, questionsToday = 6, dailyGoal = 10)
+                    DailyProgressRing(
+                        progress = dailyProgress,
+                        questionsToday = state.todayAnswered.toInt(),
+                        dailyGoal = state.dailyGoal.toInt(),
+                    )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "Gunluk Hedef",
@@ -93,7 +117,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "10 sorudan 6 tanesini cozdun. Devam et!",
+                            text = "${state.dailyGoal} sorudan ${state.todayAnswered} tanesini cozdun.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -108,7 +132,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = "2 gunluk seri",
+                                text = "${state.streak} gunluk seri",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = ext.premium,
                                 fontWeight = FontWeight.SemiBold,
@@ -173,7 +197,7 @@ fun HomeScreen(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = "%76",
+                            text = "%$accuracyPercent",
                             style = MaterialTheme.typography.labelLarge,
                             color = ext.success,
                             fontWeight = FontWeight.Bold,
@@ -196,73 +220,18 @@ fun HomeScreen(
             ) {
                 MiniStatCard(
                     label = "Cozulen",
-                    value = "142",
+                    value = "${state.totalAnswered}",
                     icon = Icons.AutoMirrored.Filled.TrendingUp,
                     iconColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 MiniStatCard(
                     label = "Dogruluk",
-                    value = "%76",
+                    value = "%$accuracyPercent",
                     icon = Icons.AutoMirrored.Filled.TrendingUp,
                     iconColor = ext.success,
                     modifier = Modifier.weight(1f),
                 )
-            }
-        }
-
-        // Continue card
-        item {
-            AppCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onCategory("first_aid") },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AppColors.FirstAidRedContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ChevronRight,
-                                contentDescription = null,
-                                tint = AppColors.FirstAidRed,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Column {
-                            AppChip(text = "Devam et")
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Ilk Yardim",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Kaldigi dersten devam et",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
             }
         }
 
@@ -277,16 +246,18 @@ fun HomeScreen(
             )
         }
 
-        items(SampleData.categories) { cat ->
+        items(state.categories) { cat ->
+            val accentColor = colorFromHex(cat.accentColorHex)
+            val accentContainer = colorFromHex(cat.accentContainerColorHex)
             AppCategoryCard(
                 title = cat.title,
                 description = cat.description,
-                progress = SampleData.categoryProgress[cat.id] ?: 0f,
-                questionCount = "${SampleData.categoryQuestions[cat.id] ?: 0} soru",
+                progress = state.categoryProgress[cat.id] ?: 0f,
+                questionCount = "${state.questionCounts[cat.id] ?: 0} soru",
                 onClick = { onCategory(cat.id) },
-                icon = cat.icon,
-                accentColor = cat.accentColor,
-                accentContainerColor = cat.accentContainerColor,
+                icon = iconForCategory(cat.iconName),
+                accentColor = accentColor,
+                accentContainerColor = accentContainer,
             )
         }
 
@@ -315,11 +286,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DailyProgressRing(
-    progress: Float,
-    questionsToday: Int,
-    dailyGoal: Int,
-) {
+private fun DailyProgressRing(progress: Float, questionsToday: Int, dailyGoal: Int) {
     val primary = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
 
@@ -328,25 +295,8 @@ private fun DailyProgressRing(
             val strokeWidth = 8.dp.toPx()
             val arcSize = size.width - strokeWidth
             val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
-
-            drawArc(
-                color = track,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = Size(arcSize, arcSize),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
-            drawArc(
-                color = primary,
-                startAngle = -90f,
-                sweepAngle = 360f * progress.coerceIn(0f, 1f),
-                useCenter = false,
-                topLeft = topLeft,
-                size = Size(arcSize, arcSize),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
+            drawArc(track, -90f, 360f, false, topLeft, Size(arcSize, arcSize), style = Stroke(strokeWidth, cap = StrokeCap.Round))
+            drawArc(primary, -90f, 360f * progress.coerceIn(0f, 1f), false, topLeft, Size(arcSize, arcSize), style = Stroke(strokeWidth, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -355,11 +305,7 @@ private fun DailyProgressRing(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
             )
-            Text(
-                text = "/$dailyGoal",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(text = "/$dailyGoal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -368,8 +314,8 @@ private fun DailyProgressRing(
 private fun MiniStatCard(
     label: String,
     value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconColor: androidx.compose.ui.graphics.Color,
+    icon: ImageVector,
+    iconColor: Color,
     modifier: Modifier = Modifier,
 ) {
     AppCard(modifier = modifier) {
@@ -378,24 +324,10 @@ private fun MiniStatCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconColor,
-                modifier = Modifier.size(18.dp),
-            )
+            Icon(imageVector = icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(18.dp))
             Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
             }
         }
     }

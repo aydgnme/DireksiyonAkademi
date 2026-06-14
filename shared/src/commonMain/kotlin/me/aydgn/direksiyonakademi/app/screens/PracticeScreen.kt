@@ -12,29 +12,38 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import me.aydgn.direksiyonakademi.app.data.SampleData
 import me.aydgn.direksiyonakademi.app.ui.AppButton
 import me.aydgn.direksiyonakademi.app.ui.AppCard
 import me.aydgn.direksiyonakademi.app.ui.AppChip
 import me.aydgn.direksiyonakademi.app.ui.AppOptionCard
 import me.aydgn.direksiyonakademi.app.ui.AppProgressBar
 import me.aydgn.direksiyonakademi.app.ui.AppTopBar
+import me.aydgn.direksiyonakademi.app.viewmodel.PracticeUiState
+
+private val optionLabels = listOf("A", "B", "C", "D")
 
 @Composable
 fun PracticeScreen(
-    categoryId: String,
-    onFinish: (correct: Int, wrong: Int) -> Unit,
+    state: PracticeUiState,
+    onSelectOption: (Int) -> Unit,
+    onConfirmAnswer: () -> Unit,
+    onNextQuestion: () -> Unit,
+    onFinish: () -> Unit,
     onBack: () -> Unit,
 ) {
-    var selectedOption by remember { mutableStateOf(-1) }
-    var answered by remember { mutableStateOf(false) }
+    val question = state.currentQuestion
+
+    if (state.finished) {
+        onFinish()
+        return
+    }
+
+    if (question == null) return
+
+    val options = listOf(question.optionA, question.optionB, question.optionC, question.optionD)
 
     LazyColumn(
         modifier = Modifier
@@ -44,32 +53,35 @@ fun PracticeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            AppTopBar(title = "Soru 1 / 10", onBack = onBack) {
-                AppChip(text = "Trafik")
+            AppTopBar(
+                title = "Soru ${state.currentIndex + 1} / ${state.totalQuestions}",
+                onBack = onBack,
+            ) {
+                AppChip(text = question.categoryId.take(8))
             }
         }
 
-        item { AppProgressBar(progress = 0.1f) }
+        item { AppProgressBar(progress = state.progress) }
 
         item {
             Text(
-                text = "Asagidaki trafik isareti ne anlama gelir?",
+                text = question.questionText,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
-        itemsIndexed(SampleData.practiceOptions) { index, option ->
+        itemsIndexed(options) { index, option ->
             AppOptionCard(
-                label = SampleData.optionLabels[index],
+                label = optionLabels[index],
                 text = option,
-                isSelected = selectedOption == index,
-                isCorrect = if (answered) index == SampleData.practiceCorrectIndex else null,
-                onClick = { if (!answered) selectedOption = index }
+                isSelected = state.selectedOption == index,
+                isCorrect = if (state.answered) index == question.correctOption.toInt() else null,
+                onClick = { onSelectOption(index) },
             )
         }
 
-        if (answered) {
+        if (state.answered && question.explanation.isNotBlank()) {
             item {
                 AppCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -80,7 +92,7 @@ fun PracticeScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Duraklamak yasaktir isareti, aracin kisa sureli dahi olsa duraklamasini yasaklar.",
+                        text = question.explanation,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -89,18 +101,10 @@ fun PracticeScreen(
         }
 
         item {
-            if (!answered && selectedOption >= 0) {
-                AppButton(
-                    text = "Cevapla",
-                    onClick = { answered = true },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else if (answered) {
-                AppButton(
-                    text = "Sonraki Soru",
-                    onClick = { onFinish(7, 3) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+            if (!state.answered && state.selectedOption >= 0) {
+                AppButton(text = "Cevapla", onClick = onConfirmAnswer, modifier = Modifier.fillMaxWidth())
+            } else if (state.answered) {
+                AppButton(text = "Sonraki Soru", onClick = onNextQuestion, modifier = Modifier.fillMaxWidth())
             }
         }
 

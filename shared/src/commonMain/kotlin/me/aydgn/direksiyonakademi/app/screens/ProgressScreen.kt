@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,13 +32,17 @@ import me.aydgn.direksiyonakademi.app.ui.AppOutlinedButton
 import me.aydgn.direksiyonakademi.app.ui.AppProgressBar
 import me.aydgn.direksiyonakademi.app.ui.AppStatCard
 import me.aydgn.direksiyonakademi.app.ui.AppTopBar
+import me.aydgn.direksiyonakademi.app.viewmodel.ProgressUiState
 
 @Composable
 fun ProgressScreen(
+    state: ProgressUiState,
     onHome: () -> Unit,
     onCategory: () -> Unit,
 ) {
     val ext = LocalExtendedColors.current
+    val accuracyPercent = (state.overallAccuracy * 100).toInt()
+    val weeklyData = state.weeklyStats.map { it.questionsAnswered.toFloat() }
 
     LazyColumn(
         modifier = Modifier
@@ -53,8 +58,8 @@ fun ProgressScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AppStatCard(label = "Toplam Soru", value = "142", modifier = Modifier.weight(1f))
-                AppStatCard(label = "Dogruluk", value = "%76", modifier = Modifier.weight(1f))
+                AppStatCard(label = "Toplam Soru", value = "${state.totalAnswered}", modifier = Modifier.weight(1f))
+                AppStatCard(label = "Dogruluk", value = "%$accuracyPercent", modifier = Modifier.weight(1f))
             }
         }
 
@@ -65,15 +70,14 @@ fun ProgressScreen(
             ) {
                 AppStatCard(
                     label = "Calisma Serisi",
-                    value = "2 gun",
+                    value = "${state.streak} gun",
                     modifier = Modifier.weight(1f),
                     valueColor = ext.premium,
                 )
-                AppStatCard(label = "Deneme", value = "3", modifier = Modifier.weight(1f))
+                AppStatCard(label = "Deneme", value = "${state.totalExams}", modifier = Modifier.weight(1f))
             }
         }
 
-        // Weekly activity bar chart
         item {
             AppCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -83,7 +87,7 @@ fun ProgressScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                WeeklyBarChart()
+                WeeklyBarChart(data = weeklyData)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -100,36 +104,6 @@ fun ProgressScreen(
             }
         }
 
-        // Accuracy trend line chart
-        item {
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Dogruluk Trendi",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                AccuracyTrendChart()
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "1. hafta",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "Bu hafta",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
         item { Spacer(modifier = Modifier.height(8.dp)) }
 
         item {
@@ -141,31 +115,38 @@ fun ProgressScreen(
             )
         }
 
-        item {
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ScoreRow("Trafik ve Cevre", 0.80f)
-                    ScoreRow("Ilk Yardim", 0.45f)
-                    ScoreRow("Motor Teknigi", 0.30f)
-                    ScoreRow("Trafik Adabi", 0.65f)
+        if (state.categoryAccuracies.isNotEmpty()) {
+            item {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.categoryAccuracies.forEach { cat ->
+                            ScoreRow(cat.categoryId, cat.accuracy)
+                        }
+                    }
                 }
             }
         }
 
-        item {
-            AppCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Deneme Sinavi Gecmisi",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                ExamHistoryRow("Deneme 1", 62, false)
-                Spacer(modifier = Modifier.height(6.dp))
-                ExamHistoryRow("Deneme 2", 68, false)
-                Spacer(modifier = Modifier.height(6.dp))
-                ExamHistoryRow("Deneme 3", 74, true)
+        if (state.examHistory.isNotEmpty()) {
+            item {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Deneme Sinavi Gecmisi",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.examHistory.forEachIndexed { index, exam ->
+                            ExamHistoryRow(
+                                name = "Deneme ${index + 1}",
+                                score = exam.score.toInt(),
+                                passed = exam.score >= 70,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -210,70 +191,38 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun WeeklyBarChart() {
+private fun WeeklyBarChart(data: List<Float>) {
     val primary = MaterialTheme.colorScheme.primary
     val primaryContainer = MaterialTheme.colorScheme.primaryContainer
-    val data = listOf(8f, 12f, 5f, 15f, 20f, 10f, 3f)
-    val maxVal = data.max()
+
+    if (data.isEmpty()) return
+
+    val paddedData = if (data.size < 7) {
+        List(7 - data.size) { 0f } + data
+    } else {
+        data.takeLast(7)
+    }
+    val maxVal = paddedData.max().coerceAtLeast(1f)
+    val todayIndex = paddedData.size - 1
 
     Canvas(modifier = Modifier.fillMaxWidth().height(100.dp)) {
-        val barCount = data.size
+        val barCount = paddedData.size
         val gap = 12.dp.toPx()
         val totalGaps = (barCount - 1) * gap
         val barWidth = (size.width - totalGaps) / barCount
         val cornerRadius = 4.dp.toPx()
 
-        data.forEachIndexed { index, value ->
+        paddedData.forEachIndexed { index, value ->
             val barHeight = (value / maxVal) * size.height * 0.9f
             val x = index * (barWidth + gap)
-            val y = size.height - barHeight
+            val y = size.height - barHeight.coerceAtLeast(2.dp.toPx())
 
             drawRoundRect(
-                color = if (index == 4) primary else primaryContainer,
+                color = if (index == todayIndex) primary else primaryContainer,
                 topLeft = Offset(x, y),
-                size = Size(barWidth, barHeight),
+                size = Size(barWidth, barHeight.coerceAtLeast(2.dp.toPx())),
                 cornerRadius = CornerRadius(cornerRadius, cornerRadius),
             )
-        }
-    }
-}
-
-@Composable
-private fun AccuracyTrendChart() {
-    val primary = MaterialTheme.colorScheme.primary
-    val primaryLight = primary.copy(alpha = 0.15f)
-    val data = listOf(0.55f, 0.60f, 0.58f, 0.65f, 0.68f, 0.72f, 0.76f)
-
-    Canvas(modifier = Modifier.fillMaxWidth().height(80.dp)) {
-        val stepX = size.width / (data.size - 1)
-        val minY = 0.4f
-        val maxY = 1.0f
-        val rangeY = maxY - minY
-
-        fun dataToY(value: Float): Float =
-            size.height - ((value - minY) / rangeY) * size.height * 0.9f
-
-        val fillPath = Path().apply {
-            moveTo(0f, dataToY(data[0]))
-            for (i in 1 until data.size) {
-                lineTo(i * stepX, dataToY(data[i]))
-            }
-            lineTo((data.size - 1) * stepX, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(fillPath, primaryLight)
-
-        val linePath = Path().apply {
-            moveTo(0f, dataToY(data[0]))
-            for (i in 1 until data.size) {
-                lineTo(i * stepX, dataToY(data[i]))
-            }
-        }
-        drawPath(linePath, primary, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-
-        data.forEachIndexed { i, v ->
-            drawCircle(primary, radius = 4.dp.toPx(), center = Offset(i * stepX, dataToY(v)))
         }
     }
 }

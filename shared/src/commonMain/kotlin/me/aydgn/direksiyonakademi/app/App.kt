@@ -20,11 +20,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import me.aydgn.direksiyonakademi.app.db.AppModule
 import me.aydgn.direksiyonakademi.app.navigation.AppRoute
 import me.aydgn.direksiyonakademi.app.navigation.MainTab
 import me.aydgn.direksiyonakademi.app.screens.CategoryDetailScreen
@@ -41,6 +43,11 @@ import me.aydgn.direksiyonakademi.app.screens.SplashScreen
 import me.aydgn.direksiyonakademi.app.theme.DireksiyonAkademiTheme
 import me.aydgn.direksiyonakademi.app.ui.AppBottomNav
 import me.aydgn.direksiyonakademi.app.ui.BottomNavItem
+import me.aydgn.direksiyonakademi.app.viewmodel.CategoryDetailViewModel
+import me.aydgn.direksiyonakademi.app.viewmodel.ExamViewModel
+import me.aydgn.direksiyonakademi.app.viewmodel.HomeViewModel
+import me.aydgn.direksiyonakademi.app.viewmodel.PracticeViewModel
+import me.aydgn.direksiyonakademi.app.viewmodel.ProgressViewModel
 
 private val bottomNavItems = listOf(
     BottomNavItem("Ana Sayfa", Icons.Filled.Home, MainTab.Home.route),
@@ -65,11 +72,31 @@ private fun routeDepth(route: AppRoute): Int = when (route) {
 }
 
 @Composable
-fun App() {
+fun App(appModule: AppModule) {
     DireksiyonAkademiTheme {
         var route by remember { mutableStateOf<AppRoute>(AppRoute.Splash) }
         var previousRoute by remember { mutableStateOf<AppRoute>(AppRoute.Splash) }
         var selectedTab by remember { mutableStateOf(MainTab.Home.route) }
+
+        val homeViewModel = remember {
+            HomeViewModel(
+                appModule.questionRepository,
+                appModule.progressRepository,
+                categoryProvider = { appModule.db.categoryQueries.selectAll().executeAsList() },
+            )
+        }
+        val practiceViewModel = remember {
+            PracticeViewModel(appModule.questionRepository, appModule.progressRepository)
+        }
+        val examViewModel = remember {
+            ExamViewModel(appModule.questionRepository, appModule.progressRepository, appModule.examRepository)
+        }
+        val progressViewModel = remember {
+            ProgressViewModel(appModule.progressRepository, appModule.examRepository)
+        }
+        val categoryDetailViewModel = remember {
+            CategoryDetailViewModel(appModule.db, appModule.questionRepository, appModule.progressRepository)
+        }
 
         val navigateTo: (AppRoute) -> Unit = { newRoute ->
             previousRoute = route
@@ -95,11 +122,19 @@ fun App() {
                     }
                 ) { padding ->
                     Box(modifier = Modifier.padding(padding)) {
-                        AnimatedRouter(route, previousRoute, navigateTo) { selectedTab = it }
+                        AnimatedRouter(
+                            route, previousRoute, navigateTo, { selectedTab = it },
+                            homeViewModel, practiceViewModel, examViewModel, progressViewModel,
+                            categoryDetailViewModel,
+                        )
                     }
                 }
             } else {
-                AnimatedRouter(route, previousRoute, navigateTo) { selectedTab = it }
+                AnimatedRouter(
+                    route, previousRoute, navigateTo, { selectedTab = it },
+                    homeViewModel, practiceViewModel, examViewModel, progressViewModel,
+                    categoryDetailViewModel,
+                )
             }
         }
     }
@@ -120,6 +155,11 @@ private fun AnimatedRouter(
     previousRoute: AppRoute,
     navigate: (AppRoute) -> Unit,
     selectTab: (String) -> Unit,
+    homeVm: HomeViewModel,
+    practiceVm: PracticeViewModel,
+    examVm: ExamViewModel,
+    progressVm: ProgressViewModel,
+    categoryDetailVm: CategoryDetailViewModel,
 ) {
     val isForward = routeDepth(route) >= routeDepth(previousRoute)
 
@@ -137,7 +177,7 @@ private fun AnimatedRouter(
             }
         }
     ) { currentRoute ->
-        AppRouter(currentRoute, navigate, selectTab)
+        AppRouter(currentRoute, navigate, selectTab, homeVm, practiceVm, examVm, progressVm, categoryDetailVm)
     }
 }
 
@@ -146,6 +186,11 @@ private fun AppRouter(
     route: AppRoute,
     navigate: (AppRoute) -> Unit,
     selectTab: (String) -> Unit,
+    homeVm: HomeViewModel,
+    practiceVm: PracticeViewModel,
+    examVm: ExamViewModel,
+    progressVm: ProgressViewModel,
+    categoryDetailVm: CategoryDetailViewModel,
 ) {
     fun goHome() {
         selectTab(MainTab.Home.route)
@@ -161,26 +206,35 @@ private fun AppRouter(
             onFinish = { goHome() }
         )
 
-        AppRoute.Home -> HomeScreen(
-            onCategory = { id ->
-                selectTab(MainTab.Lessons.route)
-                navigate(AppRoute.CategoryDetail(id))
-            },
-            onMockExam = { navigate(AppRoute.MockExam) },
-            onMistakes = { navigate(AppRoute.Mistakes) },
-            onProgress = {
-                selectTab(MainTab.Progress.route)
-                navigate(AppRoute.Progress)
-            },
-        )
+        AppRoute.Home -> {
+            homeVm.refresh()
+            val state by homeVm.state.collectAsState()
+            HomeScreen(
+                state = state,
+                onCategory = { id ->
+                    selectTab(MainTab.Lessons.route)
+                    navigate(AppRoute.CategoryDetail(id))
+                },
+                onMockExam = { navigate(AppRoute.MockExam) },
+                onMistakes = { navigate(AppRoute.Mistakes) },
+                onProgress = {
+                    selectTab(MainTab.Progress.route)
+                    navigate(AppRoute.Progress)
+                },
+            )
+        }
 
-        is AppRoute.CategoryDetail -> CategoryDetailScreen(
-            categoryId = route.categoryId,
-            onLesson = { lessonId -> navigate(AppRoute.LessonDetail(route.categoryId, lessonId)) },
-            onPractice = { navigate(AppRoute.Practice(route.categoryId)) },
-            onMistakes = { navigate(AppRoute.Mistakes) },
-            onBack = { goHome() },
-        )
+        is AppRoute.CategoryDetail -> {
+            categoryDetailVm.load(route.categoryId)
+            val state by categoryDetailVm.state.collectAsState()
+            CategoryDetailScreen(
+                state = state,
+                onLesson = { lessonId -> navigate(AppRoute.LessonDetail(route.categoryId, lessonId)) },
+                onPractice = { navigate(AppRoute.Practice(route.categoryId)) },
+                onMistakes = { navigate(AppRoute.Mistakes) },
+                onBack = { goHome() },
+            )
+        }
 
         is AppRoute.LessonDetail -> LessonDetailScreen(
             categoryId = route.categoryId,
@@ -189,11 +243,18 @@ private fun AppRouter(
             onBack = { navigate(AppRoute.CategoryDetail(route.categoryId)) },
         )
 
-        is AppRoute.Practice -> PracticeScreen(
-            categoryId = route.categoryId,
-            onFinish = { correct, wrong -> navigate(AppRoute.PracticeResult(correct, wrong)) },
-            onBack = { navigate(AppRoute.CategoryDetail(route.categoryId)) },
-        )
+        is AppRoute.Practice -> {
+            practiceVm.loadQuestions(route.categoryId)
+            val state by practiceVm.state.collectAsState()
+            PracticeScreen(
+                state = state,
+                onSelectOption = { practiceVm.selectOption(it) },
+                onConfirmAnswer = { practiceVm.confirmAnswer() },
+                onNextQuestion = { practiceVm.nextQuestion() },
+                onFinish = { navigate(AppRoute.PracticeResult(state.correctCount, state.wrongCount)) },
+                onBack = { navigate(AppRoute.CategoryDetail(route.categoryId)) },
+            )
+        }
 
         is AppRoute.PracticeResult -> PracticeResultScreen(
             correct = route.correct,
@@ -203,10 +264,19 @@ private fun AppRouter(
             onHome = { goHome() },
         )
 
-        AppRoute.MockExam -> MockExamScreen(
-            onFinish = { score, correct, wrong -> navigate(AppRoute.ExamResult(score, correct, wrong)) },
-            onBack = { goHome() },
-        )
+        AppRoute.MockExam -> {
+            val state by examVm.state.collectAsState()
+            MockExamScreen(
+                state = state,
+                onStart = { examVm.startExam() },
+                onSelectOption = { examVm.selectOption(it) },
+                onNextQuestion = { examVm.nextQuestion() },
+                onFinishEarly = { examVm.finishExam() },
+                onFinish = { navigate(AppRoute.ExamResult(state.score, state.correctCount, state.wrongCount)) },
+                onTick = { examVm.tickTimer() },
+                onBack = { goHome() },
+            )
+        }
 
         is AppRoute.ExamResult -> ExamResultScreen(
             score = route.score,
@@ -217,17 +287,27 @@ private fun AppRouter(
             onHome = { goHome() },
         )
 
-        AppRoute.Mistakes -> MistakesScreen(
-            onPractice = { navigate(AppRoute.Practice("traffic_environment")) },
-            onHome = { goHome() },
-        )
+        AppRoute.Mistakes -> {
+            progressVm.refresh()
+            val state by progressVm.state.collectAsState()
+            MistakesScreen(
+                state = state,
+                onPractice = { navigate(AppRoute.Practice("traffic_environment")) },
+                onHome = { goHome() },
+            )
+        }
 
-        AppRoute.Progress -> ProgressScreen(
-            onHome = { goHome() },
-            onCategory = {
-                selectTab(MainTab.Lessons.route)
-                navigate(AppRoute.CategoryDetail())
-            },
-        )
+        AppRoute.Progress -> {
+            progressVm.refresh()
+            val state by progressVm.state.collectAsState()
+            ProgressScreen(
+                state = state,
+                onHome = { goHome() },
+                onCategory = {
+                    selectTab(MainTab.Lessons.route)
+                    navigate(AppRoute.CategoryDetail())
+                },
+            )
+        }
     }
 }

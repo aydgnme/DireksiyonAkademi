@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import me.aydgn.direksiyonakademi.app.data.SampleData
 import me.aydgn.direksiyonakademi.app.theme.LocalExtendedColors
 import me.aydgn.direksiyonakademi.app.ui.AppButton
 import me.aydgn.direksiyonakademi.app.ui.AppCard
@@ -34,17 +33,17 @@ import me.aydgn.direksiyonakademi.app.ui.AppOutlinedButton
 import me.aydgn.direksiyonakademi.app.ui.AppProgressBar
 import me.aydgn.direksiyonakademi.app.ui.AppStatCard
 import me.aydgn.direksiyonakademi.app.ui.AppTopBar
+import me.aydgn.direksiyonakademi.app.viewmodel.CategoryDetailUiState
 
 @Composable
 fun CategoryDetailScreen(
-    categoryId: String,
+    state: CategoryDetailUiState,
     onLesson: (Int) -> Unit,
     onPractice: () -> Unit,
     onMistakes: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val category = SampleData.categories.find { it.id == categoryId } ?: SampleData.categories.first()
-    val progress = SampleData.categoryProgress[categoryId] ?: 0f
+    val accuracyPercent = (state.accuracy * 100).toInt()
 
     LazyColumn(
         modifier = Modifier
@@ -54,7 +53,7 @@ fun CategoryDetailScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            AppTopBar(title = category.title, onBack = onBack)
+            AppTopBar(title = state.categoryTitle, onBack = onBack)
         }
 
         item {
@@ -65,10 +64,10 @@ fun CategoryDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                AppProgressBar(progress = progress)
+                AppProgressBar(progress = state.accuracy)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "3/12 ders tamamlandi",
+                    text = "${state.answeredCount} / ${state.questionCount} soru cozuldu",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -80,8 +79,8 @@ fun CategoryDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AppStatCard(label = "Cozulen", value = "24", modifier = Modifier.weight(1f))
-                AppStatCard(label = "Dogruluk", value = "%82", modifier = Modifier.weight(1f))
+                AppStatCard(label = "Cozulen", value = "${state.answeredCount}", modifier = Modifier.weight(1f))
+                AppStatCard(label = "Dogruluk", value = "%$accuracyPercent", modifier = Modifier.weight(1f))
             }
         }
 
@@ -96,12 +95,12 @@ fun CategoryDetailScreen(
             )
         }
 
-        items(SampleData.lessons) { lesson ->
+        itemsIndexed(state.lessons) { index, lesson ->
             LessonRow(
-                number = lesson.first,
-                title = lesson.second,
-                completed = lesson.first <= 3,
-                onClick = { onLesson(lesson.first) },
+                number = index + 1,
+                title = lesson,
+                completed = false,
+                onClick = { onLesson(index + 1) },
             )
         }
 
